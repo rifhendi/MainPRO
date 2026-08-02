@@ -1,0 +1,23 @@
+# Dependency directories
+node_modules/
+jspm_packages/
+
+# Build outputs
+dist/
+build/
+.tsbuildinfo
+
+# Environment variables
+.env
+.env.local
+
+# Database files
+*.db
+*.db-journal
+
+# Local uploads
+backend/uploads/
+
+# OS files
+.DS_Store
+Thumbs.db

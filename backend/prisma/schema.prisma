@@ -1,0 +1,152 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  SUPERVISOR
+  TECHNICIAN
+  VIEWER
+}
+
+enum AssetStatus {
+  OPERATIONAL
+  UNDER_MAINTENANCE
+  BREAKDOWN
+  RETIRED
+}
+
+enum PMStatus {
+  SCHEDULED
+  IN_PROGRESS
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  REVISION_REQUIRED
+}
+
+enum PMFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  password      String
+  name          String
+  role          Role       @default(VIEWER)
+  department    String?
+  active        Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  
+  // Relations
+  assetsPIC     Asset[]    @relation("AssetPIC")
+  pmsAssigned   PMOrder[]  @relation("PMTechnician")
+  pmsReviewed   PMOrder[]  @relation("PMReviewer")
+  auditLogs     AuditLog[]
+}
+
+model Asset {
+  id             String         @id @default(uuid())
+  code           String         @unique
+  name           String
+  category       String
+  brand          String?
+  model          String?
+  serialNumber   String?
+  location       String
+  department     String
+  picId          String?
+  pic            User?          @relation("AssetPIC", fields: [picId], references: [id], onDelete: SetNull)
+  purchaseDate   DateTime?
+  warrantyMonths Int?
+  status         AssetStatus    @default(OPERATIONAL)
+  qrCode         String?        // Holds base64 QR code or URL
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  // Relations
+  schedules      PMSchedule[]
+  pmOrders       PMOrder[]
+}
+
+model ChecklistTemplate {
+  id        String   @id @default(uuid())
+  category  String   @unique
+  items     Json     // Stored as JSON string arrays
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PMSchedule {
+  id           String      @id @default(uuid())
+  assetId      String
+  asset        Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  frequency    PMFrequency
+  startDate    DateTime
+  nextDueDate  DateTime
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  // Relations
+  pmOrders     PMOrder[]
+}
+
+model PMOrder {
+  id              String      @id @default(uuid())
+  scheduleId      String?
+  schedule        PMSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  assetId         String
+  asset           Asset       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  dueDate         DateTime
+  completedDate   DateTime?
+  status          PMStatus    @default(SCHEDULED)
+  technicianId    String?
+  technician      User?       @relation("PMTechnician", fields: [technicianId], references: [id], onDelete: SetNull)
+  checklistData   Json        // Array of { task, checked }
+  beforePhotos    Json        // Array of strings
+  afterPhotos     Json        // Array of strings
+  technicianNotes String?
+  remarks         String?     // Supervisor comments
+  reviewerId      String?
+  reviewer        User?       @relation("PMReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewDate      DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail String?
+  action    String   // CREATE, UPDATE, DELETE, APPROVE, REJECT, LOGIN
+  target    String   // ASSET, PM_ORDER, USER, CHECKLIST, SETTINGS
+  details   String   // Text description or JSON string
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model Setting {
+  id             String   @id @default("default")
+  companyName    String   @default("MaintAI Industrial Solutions")
+  companyLogo    String?  // Base64 or URL
+  workingDays    Json     // Array of integers, e.g., [1, 2, 3, 4, 5] (Mon-Fri)
+  holidayCalendar Json    // Array of string dates (YYYY-MM-DD)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
